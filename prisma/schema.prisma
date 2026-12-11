@@ -1,68 +1,73 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
+}
+
+// Single-owner authenticated mail sender account.
+// Tightly coupled so only the verified owner can send emails from their address/domain.
+model OwnerAccount {
+  id            String     @id @default(uuid())
+  email         String     @unique
+  senderName    String     @default("")
+  smtpHost      String     @default("smtp.gmail.com")
+  smtpPort      Int        @default(587)
+  smtpSecure    Boolean    @default(false)
+  encryptedPass String
+  lockedDomain  String
+  campaigns     Campaign[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
 }
 
 model Campaign {
-  id             String      @id @default(uuid())
-  name           String
-  subject        String
-  body           String      // Supports markdown or text with templates like {{name}}
-  attachmentPath String?     // Local path where the uploaded PDF resume is saved
-  status         String      @default("DRAFT") // DRAFT, QUEUED, SENDING, COMPLETED, PAUSED
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
-  recipients     Recipient[]
+  id               String          @id @default(uuid())
+  ownerId          String
+  owner            OwnerAccount    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name             String
+  subject          String
+  body             String
+  attachmentPath   String?
+  attachmentName   String?
+  status           String          @default("DRAFT") // DRAFT, QUEUED, SENDING, PAUSED, COMPLETED, FAILED
+  delayMs          Int             @default(2500)
+  totalQueued      Int             @default(0)
+  sentCount        Int             @default(0)
+  failedCount      Int             @default(0)
+  domainIssueCount Int             @default(0)
+  summarySentAt    DateTime?
+  completedAt      DateTime?
+  jobs             EmailQueueJob[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([ownerId])
 }
 
-model Recipient {
-  id         String     @id @default(uuid())
-  campaignId String
-  campaign   Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  name       String
-  email      String
-  company    String
-  
-  // Track specific recipient status
-  status     String     @default("PENDING") // PENDING, SENT, FAILED, BOUNCED, REPLIED
-  
-  sentAt     DateTime?
-  logs       EmailLog[]
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
+// Persistent SQLite-backed queue storing every email imported from CSV.
+model EmailQueueJob {
+  id              String    @id @default(uuid())
+  campaignId      String
+  campaign        Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  recipientName   String    @default("")
+  recipientEmail  String
+  recipientDomain String
+  company         String    @default("")
+  customFields    String?   // JSON object of extra CSV columns for template rendering
+  renderedSubject String
+  renderedBody    String
+  status          String    @default("QUEUED") // QUEUED, PROCESSING, SENT, FAILED
+  isDomainIssue   Boolean   @default(false)
+  failureReason   String?
+  errorCode       String?
+  smtpResponse    String?
+  messageId       String?
+  attempts        Int       @default(0)
+  queuedAt        DateTime  @default(now())
+  processedAt     DateTime?
 
-  @@index([email])
-}
-
-model EmailLog {
-  id           String    @id @default(uuid())
-  recipientId  String
-  recipient    Recipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
-  messageId    String?   // The unique ID returned by SMTP provider
-  status       String    // SUCCESS or FAILURE
-  smtpResponse String?   // Raw server feedback (e.g., "250 OK" or error logs)
-  error        String?   // Readable parsing error if it failed
-  retryCount   Int       @default(0)
-  createdAt    DateTime  @default(now())
-}
-model MailAccount {
-  id           String   @id @default(uuid())
-
-  email        String   @unique
-
-  accessToken  String
-
-  refreshToken String
-
-  expiryDate   DateTime?
-
-  createdAt    DateTime @default(now())
-
-  updatedAt    DateTime @updatedAt
+  @@index([campaignId, status])
+  @@index([recipientEmail])
 }

@@ -1,17 +1,13 @@
 import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { Pool } from "pg";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 
 declare global {
-  // eslint-disable-next-line no-var
   var prisma: PrismaClient | undefined;
 }
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+const adapter = new PrismaBetterSqlite3({
+  url: process.env.DATABASE_URL || "file:./dev.db",
 });
-
-const adapter = new PrismaPg(pool);
 
 export const prisma =
   global.prisma ??
@@ -19,7 +15,7 @@ export const prisma =
     adapter,
     log:
       process.env.NODE_ENV === "development"
-        ? ["query", "warn", "error"]
+        ? ["warn", "error"]
         : ["error"],
   });
 
