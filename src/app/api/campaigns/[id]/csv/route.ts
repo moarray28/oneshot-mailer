@@ -130,7 +130,7 @@ export async function POST(req: NextRequest, context: Context) {
     return NextResponse.json(
       {
         error:
-          "No valid rows with an 'email' column were found in the CSV file.",
+          "No recipient email addresses were found. Include an email column (email, e-mail, mail, email_address, or recipient) with at least one non-empty value.",
       },
       { status: 400 }
     );
@@ -159,5 +159,6 @@ export async function POST(req: NextRequest, context: Context) {
   return NextResponse.json({
     ok: true,
     enqueued: jobsToCreate.length,
+    skippedMissingEmail: rows.length - jobsToCreate.length,
   });
 }

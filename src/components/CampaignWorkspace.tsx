@@ -123,7 +123,14 @@ export function CampaignWorkspace({
 
       setNotice({
         type: "success",
-        text: `Added ${data.enqueued} email(s) to the persistent queue.`,
+        text: [
+          `Added ${data.enqueued} email(s) to the persistent queue.`,
+          data.skippedMissingEmail
+            ? `Skipped ${data.skippedMissingEmail} row(s) with no email address.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       });
       await refreshCampaign();
     } catch {
